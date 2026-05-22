@@ -1,0 +1,11 @@
+accelerate>=1.7.0
+datasets>=3.4.0
+numpy>=1.26.0
+tensorboard>=2.19.0
+torch>=2.5.0
+tqdm>=4.67.0
+transformers>=4.51.0
+vllm>=0.7.0
+
+# Optional but recommended for the reported GPU setup.
+flash-attn>=2.7.0
