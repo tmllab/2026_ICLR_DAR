@@ -16,6 +16,9 @@ This repository contains a clean implementation of Direct Advantage Regularizati
 ## Install
 
 ```bash
+conda create -n dar_clean python=3.12 -y
+conda activate dar_clean
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
