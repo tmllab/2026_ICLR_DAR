@@ -2,18 +2,18 @@
 set -euo pipefail
 
 # Task-selectable SFT stage used to initialize online DAR.
-#   TASK=helpful NUM_GPUS=2 bash scripts/run_sft.sh
+#   TASK=helpful bash scripts/run_sft.sh
 
 TASK="${TASK:-helpful}"
 MODEL_NAME="${MODEL_NAME:-Qwen/Qwen2-7B}"
 OUTPUT_ROOT="${OUTPUT_ROOT:-runs/sft}"
 ACCELERATE="${ACCELERATE:-accelerate}"
-NUM_GPUS="${NUM_GPUS:-1}"
+NUM_GPUS="${NUM_GPUS:-2}"
 MASTER_PORT="${MASTER_PORT:-$(( RANDOM % (50000 - 30000 + 1 ) + 30000 ))}"
 
 SFT_EPOCHS="${SFT_EPOCHS:-3}"
 SFT_BATCH_SIZE="${SFT_BATCH_SIZE:-4}"
-SFT_GRADIENT_ACCUMULATION_STEPS="${SFT_GRADIENT_ACCUMULATION_STEPS:-8}"
+SFT_GLOBAL_BATCH_SIZE="${SFT_GLOBAL_BATCH_SIZE:-${GLOBAL_BATCH_SIZE:-128}}"
 SFT_LR="${SFT_LR:-1e-5}"
 SFT_MAX_LENGTH="${SFT_MAX_LENGTH:-1024}"
 SFT_MAX_PROMPT_LENGTH="${SFT_MAX_PROMPT_LENGTH:-}"
@@ -33,6 +33,32 @@ REPORT_TO="${REPORT_TO:-none}"
 ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-flash_attention_2}"
 TORCH_DTYPE="${TORCH_DTYPE:-bfloat16}"
 OVERWRITE_OUTPUT_DIR="${OVERWRITE_OUTPUT_DIR:-false}"
+
+if ((NUM_GPUS <= 0)); then
+  echo "NUM_GPUS=$NUM_GPUS must be positive." >&2
+  exit 1
+fi
+if ((SFT_BATCH_SIZE <= 0)); then
+  echo "SFT_BATCH_SIZE=$SFT_BATCH_SIZE must be positive." >&2
+  exit 1
+fi
+if ((SFT_GLOBAL_BATCH_SIZE <= 0)); then
+  echo "SFT_GLOBAL_BATCH_SIZE=$SFT_GLOBAL_BATCH_SIZE must be positive." >&2
+  exit 1
+fi
+
+if [[ -z "${SFT_GRADIENT_ACCUMULATION_STEPS:-}" ]]; then
+  sft_micro_batch=$((NUM_GPUS * SFT_BATCH_SIZE))
+  if ((SFT_GLOBAL_BATCH_SIZE % sft_micro_batch != 0)); then
+    echo "SFT_GLOBAL_BATCH_SIZE=$SFT_GLOBAL_BATCH_SIZE must be divisible by NUM_GPUS * SFT_BATCH_SIZE = $sft_micro_batch." >&2
+    exit 1
+  fi
+  SFT_GRADIENT_ACCUMULATION_STEPS="$((SFT_GLOBAL_BATCH_SIZE / sft_micro_batch))"
+fi
+if ((SFT_GRADIENT_ACCUMULATION_STEPS <= 0)); then
+  echo "SFT_GRADIENT_ACCUMULATION_STEPS=$SFT_GRADIENT_ACCUMULATION_STEPS must be positive." >&2
+  exit 1
+fi
 
 case "${TASK,,}" in
   helpful)

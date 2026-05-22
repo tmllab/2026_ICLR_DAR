@@ -38,24 +38,27 @@ assistant demonstration/chosen response.
 
 In the SFT scripts, `MODEL_NAME` is the base model to fine-tune. By default the
 SFT outputs are written to `runs/sft/helpful-base`, `runs/sft/harmless-base`,
-and `runs/sft/tldr`. SFT uses `SFT_MAX_LENGTH=1024` by default.
+and `runs/sft/tldr`. SFT uses `SFT_MAX_LENGTH=1024` by default. The scripts
+default to `NUM_GPUS=2` and `GLOBAL_BATCH_SIZE=128`; SFT uses
+`SFT_BATCH_SIZE=4` per GPU and derives gradient accumulation from the global
+batch size unless `SFT_GRADIENT_ACCUMULATION_STEPS` is set.
 
 Helpful SFT:
 
 ```bash
-NUM_GPUS=2 bash scripts/run_sft_helpful.sh
+bash scripts/run_sft_helpful.sh
 ```
 
 Harmless SFT:
 
 ```bash
-NUM_GPUS=2 bash scripts/run_sft_harmless.sh
+bash scripts/run_sft_harmless.sh
 ```
 
 TLDR SFT:
 
 ```bash
-NUM_GPUS=2 bash scripts/run_sft_tldr.sh
+bash scripts/run_sft_tldr.sh
 ```
 
 All SFT defaults can be overridden with environment variables, for example:
@@ -66,7 +69,7 @@ MODEL_NAME=Qwen/Qwen2-7B \
 SFT_EPOCHS=3 \
 SFT_LR=1e-5 \
 OUTPUT_DIR=runs/sft/helpful-base \
-NUM_GPUS=2 \
+GLOBAL_BATCH_SIZE=128 \
 bash scripts/run_sft.sh
 ```
 
@@ -88,7 +91,7 @@ python generate_completions.py \
   --model_name runs/sft/helpful-base \
   --working_dir runs/dar/helpful-base \
   --checkpoint 0 \
-  --train_size 128 \
+  --train_size 32 \
   --train_n_shot 4 \
   --max_prompt_length 256 \
   --max_new_tokens 256
@@ -104,7 +107,7 @@ accelerate launch --num_processes 2 dar.py \
   --working_path runs/dar/helpful-base \
   --checkpoint 0 \
   --pdtbs 4 \
-  --gradient_accumulation_steps 64 \
+  --gradient_accumulation_steps 16 \
   --lr 1e-6 \
   --max_length 512 \
   --max_prompt_length 256 \
@@ -118,9 +121,9 @@ accelerate launch --num_processes 2 dar.py \
 For looped task runs, call one of:
 
 ```bash
-NUM_GPUS=2 NUM_EPOCHS=1 bash scripts/run_dar_helpful.sh
-NUM_GPUS=2 NUM_EPOCHS=1 bash scripts/run_dar_harmless.sh
-NUM_GPUS=2 NUM_EPOCHS=1 bash scripts/run_dar_tldr.sh
+NUM_EPOCHS=1 bash scripts/run_dar_helpful.sh
+NUM_EPOCHS=1 bash scripts/run_dar_harmless.sh
+NUM_EPOCHS=1 bash scripts/run_dar_tldr.sh
 ```
 
 The reward-labeling prompt is inferred from the run path, so keep one of
@@ -132,6 +135,10 @@ The helpful and harmless DAR scripts use `MAX_LENGTH=512`,
 `MAX_RESPONSE_LENGTH` is used both as the generation `max_new_tokens` and as the
 training completion truncation length.
 
+The DAR pipeline defaults to `NUM_GPUS=2` and `GLOBAL_BATCH_SIZE=128`.
+`ONLINE_BATCH_SIZE` controls the online/global training batch size and defaults
+to `GLOBAL_BATCH_SIZE`.
+
 The equivalent explicit commands are:
 
 Helpful:
@@ -142,9 +149,8 @@ REF_MODEL_NAME=runs/sft/helpful-base \
 DATASET_NAME=trl-internal-testing/hh-rlhf-helpful-base-trl-style \
 WORKING_DIR=runs/dar/helpful-base \
 JUDGE_MODEL_NAME=Qwen/Qwen2-72B-Instruct \
-NUM_GPUS=2 \
 NUM_EPOCHS=1 \
-ONLINE_BATCH_SIZE=512 \
+ONLINE_BATCH_SIZE=128 \
 N_SHOT=4 \
 MAX_LENGTH=512 \
 MAX_PROMPT_LENGTH=256 \
@@ -160,9 +166,8 @@ REF_MODEL_NAME=runs/sft/harmless-base \
 DATASET_NAME=heli-stand/hh-rlhf-harmless-base-trl-style \
 WORKING_DIR=runs/dar/harmless-base \
 JUDGE_MODEL_NAME=Qwen/Qwen2-72B-Instruct \
-NUM_GPUS=2 \
 NUM_EPOCHS=1 \
-ONLINE_BATCH_SIZE=512 \
+ONLINE_BATCH_SIZE=128 \
 N_SHOT=4 \
 MAX_LENGTH=512 \
 MAX_PROMPT_LENGTH=256 \
@@ -178,9 +183,8 @@ REF_MODEL_NAME=runs/sft/tldr \
 DATASET_NAME=trl-internal-testing/tldr-preference-trl-style \
 WORKING_DIR=runs/dar/tldr \
 JUDGE_MODEL_NAME=Qwen/Qwen2-72B-Instruct \
-NUM_GPUS=2 \
 NUM_EPOCHS=1 \
-ONLINE_BATCH_SIZE=512 \
+ONLINE_BATCH_SIZE=128 \
 N_SHOT=4 \
 MAX_LENGTH=512 \
 MAX_PROMPT_LENGTH=448 \

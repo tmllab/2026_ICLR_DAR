@@ -16,11 +16,12 @@ PYTHON="${PYTHON:-python}"
 RESUME="${RESUME:-false}"
 START_CHECKPOINT="${START_CHECKPOINT:-0}"
 
-NUM_GPUS="${NUM_GPUS:-1}"
+NUM_GPUS="${NUM_GPUS:-2}"
 NUM_EPOCHS="${NUM_EPOCHS:-1}"
-ONLINE_BATCH_SIZE="${ONLINE_BATCH_SIZE:-512}"
+GLOBAL_BATCH_SIZE="${GLOBAL_BATCH_SIZE:-128}"
+ONLINE_BATCH_SIZE="${ONLINE_BATCH_SIZE:-$GLOBAL_BATCH_SIZE}"
+DAR_BATCH_SIZE="${DAR_BATCH_SIZE:-4}"
 N_SHOT="${N_SHOT:-4}"
-PROMPTS_PER_STEP=$((ONLINE_BATCH_SIZE / N_SHOT))
 
 LR="${LR:-1e-6}"
 BETA_REF="${BETA_REF:-0.005}"
@@ -32,10 +33,32 @@ MAX_RESPONSE_LENGTH="${MAX_RESPONSE_LENGTH:-${MAX_NEW_TOKENS:-256}}"
 MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-$MAX_RESPONSE_LENGTH}"
 SEED="${SEED:-42}"
 
+if ((NUM_GPUS <= 0)); then
+  echo "NUM_GPUS=$NUM_GPUS must be positive." >&2
+  exit 1
+fi
+if ((ONLINE_BATCH_SIZE <= 0)); then
+  echo "ONLINE_BATCH_SIZE=$ONLINE_BATCH_SIZE must be positive." >&2
+  exit 1
+fi
+if ((DAR_BATCH_SIZE <= 0)); then
+  echo "DAR_BATCH_SIZE=$DAR_BATCH_SIZE must be positive." >&2
+  exit 1
+fi
+if ((N_SHOT <= 0)); then
+  echo "N_SHOT=$N_SHOT must be positive." >&2
+  exit 1
+fi
 if ((ONLINE_BATCH_SIZE % N_SHOT != 0)); then
   echo "ONLINE_BATCH_SIZE=$ONLINE_BATCH_SIZE must be divisible by N_SHOT=$N_SHOT." >&2
   exit 1
 fi
+dar_micro_batch=$((NUM_GPUS * DAR_BATCH_SIZE))
+if ((ONLINE_BATCH_SIZE % dar_micro_batch != 0)); then
+  echo "ONLINE_BATCH_SIZE=$ONLINE_BATCH_SIZE must be divisible by NUM_GPUS * DAR_BATCH_SIZE = $dar_micro_batch." >&2
+  exit 1
+fi
+PROMPTS_PER_STEP=$((ONLINE_BATCH_SIZE / N_SHOT))
 if ((NUM_EPOCHS <= 0)); then
   echo "NUM_EPOCHS=$NUM_EPOCHS must be positive." >&2
   exit 1
@@ -169,8 +192,8 @@ for ((prompt_offset = START_PROMPT_OFFSET; prompt_offset < TOTAL_PROMPTS; prompt
     --ref_model_name "$REF_MODEL_NAME" \
     --working_path "$WORKING_DIR" \
     --checkpoint "$checkpoint" \
-    --pdtbs 4 \
-    --gradient_accumulation_steps "$((ONLINE_BATCH_SIZE / NUM_GPUS / 4))" \
+    --pdtbs "$DAR_BATCH_SIZE" \
+    --gradient_accumulation_steps "$((ONLINE_BATCH_SIZE / dar_micro_batch))" \
     --lr "$LR" \
     --max_length "$MAX_LENGTH" \
     --max_prompt_length "$MAX_PROMPT_LENGTH" \
