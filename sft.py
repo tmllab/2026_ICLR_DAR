@@ -10,6 +10,7 @@ DataCollatorForCompletionOnlyLM.
 from __future__ import annotations
 
 import argparse
+import inspect
 import os
 import time
 from dataclasses import dataclass
@@ -49,6 +50,28 @@ def torch_dtype_from_name(name: str):
     if not hasattr(torch, name):
         raise ValueError(f"Unknown torch dtype {name!r}.")
     return getattr(torch, name)
+
+
+def make_training_arguments(**kwargs: Any) -> TrainingArguments:
+    """Build TrainingArguments across small Transformers API differences."""
+    parameters = inspect.signature(TrainingArguments.__init__).parameters
+
+    if "eval_strategy" in kwargs and "eval_strategy" not in parameters and "evaluation_strategy" in parameters:
+        kwargs["evaluation_strategy"] = kwargs.pop("eval_strategy")
+    elif "evaluation_strategy" in kwargs and "evaluation_strategy" not in parameters and "eval_strategy" in parameters:
+        kwargs["eval_strategy"] = kwargs.pop("evaluation_strategy")
+
+    supported_kwargs = {key: value for key, value in kwargs.items() if key in parameters}
+    training_args = TrainingArguments(**supported_kwargs)
+
+    # Some Transformers builds use this as a Trainer attribute but do not accept
+    # it in TrainingArguments.__init__.
+    if "overwrite_output_dir" in kwargs and not hasattr(training_args, "overwrite_output_dir"):
+        try:
+            setattr(training_args, "overwrite_output_dir", kwargs["overwrite_output_dir"])
+        except Exception:
+            pass
+    return training_args
 
 
 def is_message_list(value: Any) -> bool:
@@ -241,7 +264,7 @@ def train_sft(args: argparse.Namespace) -> None:
     if args.dataset_eval_split and args.dataset_eval_split in raw_datasets:
         eval_dataset = tokenize_sft_dataset(raw_datasets[args.dataset_eval_split], args.tokenizer, args)
 
-    training_args = TrainingArguments(
+    training_args = make_training_arguments(
         output_dir=args.output_dir,
         overwrite_output_dir=args.overwrite_output_dir,
         per_device_train_batch_size=args.pdtbs,
