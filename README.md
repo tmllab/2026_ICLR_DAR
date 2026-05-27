@@ -9,8 +9,8 @@ This repository contains a clean implementation of Direct Advantage Regularizati
 - `generate_completions.py`: online candidate response generation.
 - `reward_judge.py`: reward-judge prompt templates and scalar reward parser.
 - `reward_labeling.py`: vLLM-based LLM-as-a-judge reward labeling.
-- `scripts/run_sft.sh`: task-selectable SFT runner, with helpful/harmless/TLDR wrappers.
-- `scripts/run_dar_pipeline.sh`: minimal single-node online DAR loop, with helpful/harmless/TLDR wrappers.
+- `scripts/run_sft.sh`: task-selectable SFT runner, with helpful/harmless/TLDR wrappers and a Qwen2-0.5B helpful wrapper.
+- `scripts/run_dar_pipeline.sh`: minimal single-node online DAR loop, with helpful/harmless/TLDR wrappers and a Qwen2-0.5B helpful wrapper.
 - `paper/`: place the accepted/camera-ready paper PDF here before publishing.
 
 ## Install
@@ -39,17 +39,25 @@ demonstration dataset `trl-internal-testing/tldr-preference-sft-trl-style`.
 Prompt tokens are always masked, so the SFT loss is computed only on the
 assistant demonstration/chosen response.
 
-In the SFT scripts, `MODEL_NAME` is the base model to fine-tune. By default the
-SFT outputs are written to `runs/sft/helpful-base`, `runs/sft/harmless-base`,
-and `runs/sft/tldr`. SFT uses `SFT_MAX_LENGTH=1024` by default. The scripts
-default to `NUM_GPUS=2` and `GLOBAL_BATCH_SIZE=128`; SFT uses
-`SFT_BATCH_SIZE=4` per GPU and derives gradient accumulation from the global
-batch size unless `SFT_GRADIENT_ACCUMULATION_STEPS` is set.
+In the SFT scripts, `MODEL_NAME` is the base model to fine-tune. The default is
+`Qwen/Qwen2-7B`, the base checkpoint, not an Instruct or previously fine-tuned
+checkpoint. By default the SFT outputs are written to
+`runs/sft/helpful-base`, `runs/sft/harmless-base`, and `runs/sft/tldr`. SFT uses
+`SFT_MAX_LENGTH=1024` by default. The scripts default to `NUM_GPUS=2` and
+`GLOBAL_BATCH_SIZE=128`; SFT uses `SFT_BATCH_SIZE=4` per GPU and derives
+gradient accumulation from the global batch size unless
+`SFT_GRADIENT_ACCUMULATION_STEPS` is set.
 
 Helpful SFT:
 
 ```bash
 bash scripts/run_sft_helpful.sh
+```
+
+Helpful SFT from the smaller Qwen2-0.5B base model:
+
+```bash
+bash scripts/run_sft_helpful_qwen2_0_5b.sh
 ```
 
 Harmless SFT:
@@ -127,6 +135,12 @@ For looped task runs, call one of:
 NUM_EPOCHS=1 bash scripts/run_dar_helpful.sh
 NUM_EPOCHS=1 bash scripts/run_dar_harmless.sh
 NUM_EPOCHS=1 bash scripts/run_dar_tldr.sh
+```
+
+To run helpful DAR from the Qwen2-0.5B helpful SFT checkpoint:
+
+```bash
+NUM_EPOCHS=1 bash scripts/run_dar_helpful_qwen2_0_5b.sh
 ```
 
 The reward-labeling prompt is inferred from the run path, so keep one of

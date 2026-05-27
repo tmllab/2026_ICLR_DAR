@@ -5,7 +5,7 @@ set -euo pipefail
 #   DATASET_NAME=... MODEL_NAME=... JUDGE_MODEL_NAME=... NUM_EPOCHS=1 bash scripts/run_dar_pipeline.sh
 
 DATASET_NAME="${DATASET_NAME:-trl-internal-testing/hh-rlhf-helpful-base-trl-style}"
-MODEL_NAME="${MODEL_NAME:-Qwen/Qwen2-7B-Instruct}"
+MODEL_NAME="${MODEL_NAME:-runs/sft/helpful-base}"
 REF_MODEL_NAME="${REF_MODEL_NAME:-$MODEL_NAME}"
 JUDGE_MODEL_NAME="${JUDGE_MODEL_NAME:-Qwen/Qwen2-72B-Instruct}"
 WORKING_DIR="${WORKING_DIR:-runs/dar/helpful-base}"
