@@ -32,6 +32,7 @@ MAX_PROMPT_LENGTH="${MAX_PROMPT_LENGTH:-256}"
 MAX_RESPONSE_LENGTH="${MAX_RESPONSE_LENGTH:-${MAX_NEW_TOKENS:-256}}"
 MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-$MAX_RESPONSE_LENGTH}"
 SEED="${SEED:-42}"
+ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
 
 if ((NUM_GPUS <= 0)); then
   echo "NUM_GPUS=$NUM_GPUS must be positive." >&2
@@ -178,6 +179,7 @@ for ((prompt_offset = START_PROMPT_OFFSET; prompt_offset < TOTAL_PROMPTS; prompt
     --train_n_shot "$N_SHOT" \
     --max_prompt_length "$MAX_PROMPT_LENGTH" \
     --max_new_tokens "$MAX_RESPONSE_LENGTH" \
+    --attn_implementation "$ATTN_IMPLEMENTATION" \
     --seed "$SEED"
 
   "$PYTHON" reward_labeling.py \
@@ -205,5 +207,6 @@ for ((prompt_offset = START_PROMPT_OFFSET; prompt_offset < TOTAL_PROMPTS; prompt
     --beta_ref "$BETA_REF" \
     --beta_mu "$BETA_MU" \
     --n_shot "$N_SHOT" \
-    --weight_clip "$WEIGHT_CLIP"
+    --weight_clip "$WEIGHT_CLIP" \
+    --attn_implementation "$ATTN_IMPLEMENTATION"
 done
