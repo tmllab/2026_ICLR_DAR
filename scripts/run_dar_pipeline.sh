@@ -32,7 +32,7 @@ MAX_PROMPT_LENGTH="${MAX_PROMPT_LENGTH:-256}"
 MAX_RESPONSE_LENGTH="${MAX_RESPONSE_LENGTH:-${MAX_NEW_TOKENS:-256}}"
 MAX_NEW_TOKENS="${MAX_NEW_TOKENS:-$MAX_RESPONSE_LENGTH}"
 SEED="${SEED:-42}"
-ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-sdpa}"
+ATTN_IMPLEMENTATION="${ATTN_IMPLEMENTATION:-flash_attention_2}"
 
 if ((NUM_GPUS <= 0)); then
   echo "NUM_GPUS=$NUM_GPUS must be positive." >&2
@@ -79,6 +79,28 @@ fi
 if ((MAX_PROMPT_LENGTH + MAX_RESPONSE_LENGTH > MAX_LENGTH)); then
   echo "MAX_PROMPT_LENGTH + MAX_RESPONSE_LENGTH must be <= MAX_LENGTH." >&2
   exit 1
+fi
+if [[ "$ATTN_IMPLEMENTATION" == "flash_attention_2" ]]; then
+  "$PYTHON" - <<'PY'
+import os
+import sys
+
+try:
+    import torch
+except ImportError as exc:
+    print(f"Could not import torch with PYTHON={sys.executable!r}: {exc}", file=sys.stderr)
+    sys.exit(1)
+
+if not torch.cuda.is_available() or torch.cuda.device_count() <= 0:
+    print(
+        "ATTN_IMPLEMENTATION=flash_attention_2 requires a visible CUDA GPU. "
+        f"CUDA_VISIBLE_DEVICES={os.environ.get('CUDA_VISIBLE_DEVICES', '')!r}, "
+        f"torch.cuda.is_available()={torch.cuda.is_available()}, "
+        f"torch.cuda.device_count()={torch.cuda.device_count()}.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
 fi
 
 TRAIN_DATASET_SIZE="$(
