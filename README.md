@@ -155,9 +155,6 @@ training completion truncation length.
 The DAR pipeline defaults to `NUM_GPUS=2` and `GLOBAL_BATCH_SIZE=128`.
 `ONLINE_BATCH_SIZE` controls the online/global training batch size and defaults
 to `GLOBAL_BATCH_SIZE`.
-The DAR pipeline uses `ATTN_IMPLEMENTATION=flash_attention_2` by default. Set
-`ATTN_IMPLEMENTATION=sdpa` if your CUDA, PyTorch, Transformers, or
-FlashAttention2 stack does not initialize cleanly.
 
 The equivalent explicit commands are:
 
