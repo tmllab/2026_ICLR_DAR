@@ -8,6 +8,7 @@ DATASET_NAME="${DATASET_NAME:-trl-internal-testing/hh-rlhf-helpful-base-trl-styl
 MODEL_NAME="${MODEL_NAME:-runs/sft/helpful-base}"
 REF_MODEL_NAME="${REF_MODEL_NAME:-$MODEL_NAME}"
 JUDGE_MODEL_NAME="${JUDGE_MODEL_NAME:-Qwen/Qwen2-72B-Instruct}"
+JUDGE_MAX_MODEL_LEN="${JUDGE_MAX_MODEL_LEN:-4096}"
 WORKING_DIR="${WORKING_DIR:-runs/dar/helpful-base}"
 LOG_PATH="${LOG_PATH:-$WORKING_DIR/logs/pipeline.jsonl}"
 REPORT_TO="${REPORT_TO:-none}"
@@ -185,6 +186,7 @@ for ((prompt_offset = START_PROMPT_OFFSET; prompt_offset < TOTAL_PROMPTS; prompt
     --log_path "$LOG_PATH" \
     --judge_model_name "$JUDGE_MODEL_NAME" \
     --num_gpus "$NUM_GPUS" \
+    --max_model_len "$JUDGE_MAX_MODEL_LEN" \
     --seed "$SEED"
 
   accelerate launch --num_processes "$NUM_GPUS" dar.py \

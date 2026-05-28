@@ -155,6 +155,9 @@ training completion truncation length.
 The DAR pipeline defaults to `NUM_GPUS=2` and `GLOBAL_BATCH_SIZE=128`.
 `ONLINE_BATCH_SIZE` controls the online/global training batch size and defaults
 to `GLOBAL_BATCH_SIZE`.
+Reward labeling uses `JUDGE_MAX_MODEL_LEN=4096` by default to avoid reserving a
+full long-context KV cache for short judge prompts. Set `JUDGE_MAX_MODEL_LEN=0`
+to use the judge model's default context length.
 
 The equivalent explicit commands are:
 

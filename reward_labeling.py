@@ -102,7 +102,14 @@ def label_rewards(args: argparse.Namespace) -> None:
     ]
 
     sampling_params = SamplingParams(temperature=args.temperature, max_tokens=args.max_tokens)
-    llm = LLM(model=args.judge_model_name, tensor_parallel_size=args.num_gpus, dtype=args.dtype)
+    llm_kwargs = {
+        "model": args.judge_model_name,
+        "tensor_parallel_size": args.num_gpus,
+        "dtype": args.dtype,
+    }
+    if args.max_model_len > 0:
+        llm_kwargs["max_model_len"] = args.max_model_len
+    llm = LLM(**llm_kwargs)
     outputs = llm.generate(judge_prompts, sampling_params)
     judge_outputs = [output.outputs[0].text for output in outputs]
 
@@ -153,6 +160,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--num_gpus", "--num_gpu", dest="num_gpus", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.0)
     parser.add_argument("--max_tokens", type=int, default=64)
+    parser.add_argument("--max_model_len", type=int, default=4096, help="Maximum vLLM judge context length; set <=0 for the model default.")
     parser.add_argument("--dtype", type=str, default="auto")
     parser.add_argument("--eos_token_id", type=int, default=None)
     parser.add_argument("--invalid_reward", type=str, default="midpoint")
