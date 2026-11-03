@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+export TASK="${TASK:-tldr}"
 export MODEL_NAME="${MODEL_NAME:-runs/sft/tldr}"
 export REF_MODEL_NAME="${REF_MODEL_NAME:-$MODEL_NAME}"
 export DATASET_NAME="${DATASET_NAME:-trl-internal-testing/tldr-preference-trl-style}"

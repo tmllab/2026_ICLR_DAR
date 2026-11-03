@@ -1,4 +1,8 @@
-"""Direct Advantage Regularization (DAR) training.
+# Portions based on Hugging Face TRL; modified for DAR. See NOTICE.
+# Copyright 2020-2025 The HuggingFace Team. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+"""Dual-regularized Advantage Regression (DAR) training.
 
 The reward dataset consumed by this script is produced by ``reward_labeling.py``.
 It is a flattened Hugging Face dataset with at least these columns:
@@ -24,7 +28,13 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments, set_seed
 
-from utils import create_online_optimizer_and_scheduler, log_event
+from utils import (
+    create_online_optimizer_and_scheduler,
+    log_event,
+    resolve_attention_implementation,
+    resolve_gradient_accumulation_steps,
+    tokenize_prompt,
+)
 
 
 IM_END = "<|im_end|>\n"
@@ -107,11 +117,9 @@ def tokenize_rewards_dataset(
         prompt = format_prompt(tokenizer, str(row["query"]))
         completion = format_completion(tokenizer, str(row["response"]), bool(row.get("end_with_eos", True)))
 
-        prompt_input_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
+        prompt_input_ids = tokenize_prompt(tokenizer, prompt, max_prompt_length)
         completion_input_ids = tokenizer(completion, add_special_tokens=False)["input_ids"]
 
-        if max_prompt_length is not None:
-            prompt_input_ids = prompt_input_ids[-max_prompt_length:]
         if max_completion_length is not None:
             completion_input_ids = completion_input_ids[:max_completion_length]
 
@@ -144,6 +152,8 @@ class DARTrainer(Trainer):
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
+        # This custom loss returns a response mean; Trainer must scale it for accumulation.
+        self.model_accepts_loss_kwargs = False
         self.ref_model = ref_model.to(self.args.device)
         self.ref_model.eval()
         self.max_length = max_length
@@ -184,10 +194,10 @@ class DARTrainer(Trainer):
             loss_mask[row_idx] = torch.roll(loss_mask[row_idx], shifts=-first_token)
 
         empty_cols = torch.sum(attention_mask, dim=0) == 0
-        first_empty_col = torch.nonzero(empty_cols, as_tuple=False)[0].item() if empty_cols.any() else attention_mask.size(1) + 1
-        input_ids = input_ids[:, : first_empty_col - 1]
-        attention_mask = attention_mask[:, : first_empty_col - 1]
-        loss_mask = loss_mask[:, : first_empty_col - 1]
+        first_empty_col = torch.nonzero(empty_cols, as_tuple=False)[0].item() if empty_cols.any() else attention_mask.size(1)
+        input_ids = input_ids[:, :first_empty_col]
+        attention_mask = attention_mask[:, :first_empty_col]
+        loss_mask = loss_mask[:, :first_empty_col]
 
         if self.max_length is not None:
             input_ids = input_ids[:, : self.max_length]
@@ -449,6 +459,7 @@ def report_to_argument(report_to: str) -> str | list[str]:
 def train_dar(args: argparse.Namespace) -> None:
     set_seed(args.seed)
     start = time.time()
+    args.attn_implementation = resolve_attention_implementation(args.attn_implementation)
 
     checkpoint_dir = os.path.join(args.working_path, f"checkpoint-{args.checkpoint}")
     reward_dir = os.path.join(checkpoint_dir, "rewards")
@@ -458,7 +469,7 @@ def train_dar(args: argparse.Namespace) -> None:
     training_args = TrainingArguments(
         output_dir=output_dir,
         per_device_train_batch_size=args.pdtbs,
-        gradient_accumulation_steps=args.gradient_accumulation_steps,
+        gradient_accumulation_steps=args.gradient_accumulation_steps or 1,
         logging_steps=1,
         save_strategy="no",
         report_to=report_to_argument(args.report_to),
@@ -471,6 +482,10 @@ def train_dar(args: argparse.Namespace) -> None:
         remove_unused_columns=False,
         max_grad_norm=args.max_grad_norm,
     )
+    training_args.gradient_accumulation_steps = resolve_gradient_accumulation_steps(
+        args.global_batch_size, args.pdtbs, training_args.world_size, args.gradient_accumulation_steps
+    )
+    args.global_batch_size = args.pdtbs * training_args.world_size * training_args.gradient_accumulation_steps
 
     model_name = checkpoint_dir if args.checkpoint != 0 else args.model_name
     model_kwargs = dict(attn_implementation=args.attn_implementation, torch_dtype=torch.bfloat16, use_cache=False)
@@ -507,19 +522,23 @@ def train_dar(args: argparse.Namespace) -> None:
                 "output_dir": output_dir,
                 "hours": (time.time() - start) / 3600,
                 "num_samples": len(ds),
+                "global_batch_size": args.global_batch_size,
+                "optimizer_updates": trainer.state.global_step,
+                "attn_implementation": args.attn_implementation,
             },
         )
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train a policy with Direct Advantage Regularization.")
+    parser = argparse.ArgumentParser(description="Train a policy with Dual-regularized Advantage Regression.")
     parser.add_argument("--model_name", type=str, default="Qwen/Qwen2-0.5B")
     parser.add_argument("--ref_model_name", type=str, default="Qwen/Qwen2-0.5B")
     parser.add_argument("--working_path", type=str, required=True)
     parser.add_argument("--checkpoint", type=int, default=0)
-    parser.add_argument("--pdtbs", type=int, default=32, help="Per-device train batch size.")
-    parser.add_argument("--lr", type=float, default=1e-5)
-    parser.add_argument("--gradient_accumulation_steps", "-gas", type=int, default=1)
+    parser.add_argument("--pdtbs", type=int, default=4, help="Per-device train batch size.")
+    parser.add_argument("--lr", type=float, default=1e-6)
+    parser.add_argument("--global_batch_size", type=int, default=128, help="Effective response batch size per optimizer update.")
+    parser.add_argument("--gradient_accumulation_steps", "-gas", type=int, default=None, help="Override accumulation derived from --global_batch_size and the process count.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--max_length", type=int, default=512, help="Maximum total prompt+completion sequence length.")
     parser.add_argument("--max_prompt_length", type=int, default=256, help="Maximum prompt token length before the completion.")
@@ -543,7 +562,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--weight_clip", type=float, default=20)
     parser.add_argument("--adv_clip", type=float, default=0)
     parser.add_argument("--r_norm", type=str, default="z_score", choices=["none", "min_max", "z_score", "centered_min_max", "mean"])
-    parser.add_argument("--adv_norm", type=str_to_bool, nargs="?", const=True, default=False)
+    parser.add_argument("--adv_norm", type=str_to_bool, nargs="?", const=True, default=True)
     parser.add_argument("--sanity_check", type=str_to_bool, nargs="?", const=True, default=False)
     parser.add_argument("--sanity_size", type=int, default=32)
     parser.add_argument("--cos_scheduler", type=str_to_bool, nargs="?", const=True, default=False)

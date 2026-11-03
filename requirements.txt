@@ -1,11 +1,26 @@
-accelerate>=1.7.0
-datasets>=3.4.0
-numpy>=1.26.0
-tensorboard>=2.19.0
-torch>=2.5.0
-tqdm>=4.67.0
-transformers>=4.51.0
-vllm>=0.7.0
+# Linux x86_64 / NVIDIA GPU environment, retaining the original DAR versions.
+accelerate==1.7.0
+datasets==3.4.1
+huggingface-hub==0.30.2
+numpy==1.26.4
+safetensors==0.5.3
+tensorboard==2.19.0
+tokenizers==0.21.1
+tqdm==4.67.1
+transformers==4.51.3
 
-# Optional but recommended for the reported GPU setup.
-flash-attn>=2.7.0
+# Keep this group together: vLLM 0.7.0 requires these PyTorch/CUDA dependencies.
+torch==2.5.1
+torchvision==0.20.1
+xformers==0.0.28.post3
+vllm==0.7.0
+
+# Build helpers for the optional FlashAttention installation documented in README.
+ninja==1.11.1.4
+packaging==24.2
+psutil==7.0.0
+setuptools==75.8.0
+wheel==0.45.1
+
+# Install flash-attn==2.7.4.post1 separately, after PyTorch, with
+# --no-build-isolation. Omit it to use PyTorch SDPA for policy models.

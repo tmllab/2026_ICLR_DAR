@@ -1,3 +1,7 @@
+# Portions based on Hugging Face TRL; modified for DAR. See NOTICE.
+# Copyright 2020-2025 The HuggingFace Team. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 """Supervised fine-tuning used to initialize DAR.
 
 This file keeps the narrow TRL SFTTrainer behavior we need: render each row as
@@ -20,7 +24,7 @@ import torch
 from datasets import Dataset, load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments, set_seed
 
-from utils import log_event
+from utils import log_event, resolve_attention_implementation, resolve_gradient_accumulation_steps
 
 
 CHAT_ML_TEMPLATE = """{% for message in messages %}{{'<|im_start|>' + message['role'] + '\n' + message['content'] + '<|im_end|>' + '\n'}}{% endfor %}{% if add_generation_prompt %}{{ '<|im_start|>assistant\n' }}{% endif %}"""
@@ -257,6 +261,7 @@ class CompletionOnlySFTTrainer(Trainer):
 def train_sft(args: argparse.Namespace) -> None:
     set_seed(args.seed)
     start = time.time()
+    args.attn_implementation = resolve_attention_implementation(args.attn_implementation)
 
     raw_datasets = load_dataset(args.dataset_name)
     train_dataset = tokenize_sft_dataset(raw_datasets[args.dataset_train_split], args.tokenizer, args)
@@ -269,7 +274,7 @@ def train_sft(args: argparse.Namespace) -> None:
         overwrite_output_dir=args.overwrite_output_dir,
         per_device_train_batch_size=args.pdtbs,
         per_device_eval_batch_size=args.pdebs,
-        gradient_accumulation_steps=args.gradient_accumulation_steps,
+        gradient_accumulation_steps=args.gradient_accumulation_steps or 1,
         learning_rate=args.lr,
         num_train_epochs=args.num_train_epochs,
         weight_decay=args.weight_decay,
@@ -289,6 +294,9 @@ def train_sft(args: argparse.Namespace) -> None:
         gradient_checkpointing_kwargs=dict(use_reentrant=False),
         remove_unused_columns=False,
         max_grad_norm=args.max_grad_norm,
+    )
+    training_args.gradient_accumulation_steps = resolve_gradient_accumulation_steps(
+        args.global_batch_size, args.pdtbs, training_args.world_size, args.gradient_accumulation_steps
     )
 
     model_kwargs = dict(
@@ -323,6 +331,7 @@ def train_sft(args: argparse.Namespace) -> None:
                 "hours": (time.time() - start) / 3600,
                 "num_train_samples": len(train_dataset),
                 "num_eval_samples": len(eval_dataset) if eval_dataset is not None else 0,
+                "attn_implementation": args.attn_implementation,
             },
         )
 
@@ -335,10 +344,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset_eval_split", type=str, default="test")
     parser.add_argument("--output_dir", type=str, required=True)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--lr", type=float, default=1e-5)
+    parser.add_argument("--lr", type=float, default=5e-6)
     parser.add_argument("--pdtbs", type=int, default=4, help="Per-device train batch size.")
     parser.add_argument("--pdebs", type=int, default=4, help="Per-device eval batch size.")
-    parser.add_argument("--gradient_accumulation_steps", "-gas", type=int, default=8)
+    parser.add_argument("--global_batch_size", type=int, default=128, help="Effective response batch size per optimizer update.")
+    parser.add_argument("--gradient_accumulation_steps", "-gas", type=int, default=None, help="Override accumulation derived from --global_batch_size and the process count.")
     parser.add_argument("--num_train_epochs", "--epoch", dest="num_train_epochs", type=float, default=3)
     parser.add_argument("--max_length", type=int, default=1024)
     parser.add_argument("--max_prompt_length", type=int, default=None)

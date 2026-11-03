@@ -1,0 +1,10 @@
+DAR: Dual-regularized Advantage Regression
+Copyright 2026 DAR contributors
+
+Portions of the SFT preprocessing/collation and DAR trainer/collation are based
+on Hugging Face TRL 0.17.0, licensed under the Apache License, Version 2.0.
+Copyright 2020-2025 The HuggingFace Team. All rights reserved.
+https://github.com/huggingface/trl/tree/v0.17.0
+
+These components have been adapted into standalone Transformers trainers for
+DAR, including completion-only SFT and reward-weighted policy optimization.

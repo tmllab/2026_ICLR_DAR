@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use DAR, please cite the accompanying paper listed below."
+type: software
+title: "DAR: Dual-regularized Advantage Regression"
+license: Apache-2.0
+repository-code: "https://github.com/tmllab/2026_ICLR_DAR"
+authors:
+  - family-names: He
+    given-names: Li
+  - family-names: Qu
+    given-names: Qiang
+  - family-names: Zhao
+    given-names: He
+  - family-names: Wan
+    given-names: Stephen
+  - family-names: Wang
+    given-names: Dadong
+  - family-names: Yao
+    given-names: Lina
+  - family-names: Liu
+    given-names: Tongliang
+preferred-citation:
+  type: conference-paper
+  title: "Unifying Stable Optimization and Reference Regularization in RLHF"
+  authors:
+    - family-names: He
+      given-names: Li
+    - family-names: Qu
+      given-names: Qiang
+    - family-names: Zhao
+      given-names: He
+    - family-names: Wan
+      given-names: Stephen
+    - family-names: Wang
+      given-names: Dadong
+    - family-names: Yao
+      given-names: Lina
+    - family-names: Liu
+      given-names: Tongliang
+  collection-title: "International Conference on Learning Representations (ICLR)"
+  year: 2026
+  url: "https://proceedings.iclr.cc/paper_files/paper/2026/hash/4290cccf23be59e42a575d026ccbeeb8-Abstract-Conference.html"

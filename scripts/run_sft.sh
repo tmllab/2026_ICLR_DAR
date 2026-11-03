@@ -14,7 +14,7 @@ MASTER_PORT="${MASTER_PORT:-$(( RANDOM % (50000 - 30000 + 1 ) + 30000 ))}"
 SFT_EPOCHS="${SFT_EPOCHS:-3}"
 SFT_BATCH_SIZE="${SFT_BATCH_SIZE:-4}"
 SFT_GLOBAL_BATCH_SIZE="${SFT_GLOBAL_BATCH_SIZE:-${GLOBAL_BATCH_SIZE:-128}}"
-SFT_LR="${SFT_LR:-1e-5}"
+SFT_LR="${SFT_LR:-5e-6}"
 SFT_MAX_LENGTH="${SFT_MAX_LENGTH:-1024}"
 SFT_MAX_PROMPT_LENGTH="${SFT_MAX_PROMPT_LENGTH:-}"
 SFT_MAX_COMPLETION_LENGTH="${SFT_MAX_COMPLETION_LENGTH:-0}"
@@ -60,7 +60,7 @@ if ((SFT_GRADIENT_ACCUMULATION_STEPS <= 0)); then
   exit 1
 fi
 
-case "${TASK,,}" in
+case "$(printf '%s' "$TASK" | tr '[:upper:]' '[:lower:]')" in
   helpful)
     DATASET_NAME="${DATASET_NAME:-trl-internal-testing/hh-rlhf-helpful-base-trl-style}"
     DATASET_EVAL_SPLIT="${DATASET_EVAL_SPLIT:-test}"
@@ -89,8 +89,13 @@ LOG_PATH="${LOG_PATH:-$OUTPUT_DIR/logs/sft.jsonl}"
 LOGGING_DIR="${LOGGING_DIR:-$OUTPUT_DIR/logs/trainer}"
 DATASET_TRAIN_SPLIT="${DATASET_TRAIN_SPLIT:-train}"
 
+launch_args=(launch --num_processes "$NUM_GPUS" --main_process_port "$MASTER_PORT")
+if ((NUM_GPUS > 1)); then
+  launch_args+=(--multi_gpu)
+fi
+
 args=(
-  "$ACCELERATE" launch --num_processes "$NUM_GPUS" --main_process_port "$MASTER_PORT" sft.py
+  "$ACCELERATE" "${launch_args[@]}" sft.py
   --model_name "$MODEL_NAME"
   --dataset_name "$DATASET_NAME"
   --dataset_train_split "$DATASET_TRAIN_SPLIT"
@@ -99,6 +104,7 @@ args=(
   --num_train_epochs "$SFT_EPOCHS"
   --pdtbs "$SFT_BATCH_SIZE"
   --pdebs "$SFT_BATCH_SIZE"
+  --global_batch_size "$SFT_GLOBAL_BATCH_SIZE"
   --gradient_accumulation_steps "$SFT_GRADIENT_ACCUMULATION_STEPS"
   --lr "$SFT_LR"
   --max_length "$SFT_MAX_LENGTH"

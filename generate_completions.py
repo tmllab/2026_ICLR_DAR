@@ -13,7 +13,7 @@ from datasets import Dataset, load_dataset
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer, set_seed
 
-from utils import log_event
+from utils import log_event, resolve_attention_implementation, tokenize_prompt
 
 
 def str_to_bool(value: str | bool) -> bool:
@@ -44,9 +44,7 @@ def select_prompt_indices(dataset_size: int, size: int, checkpoint: int, seed: i
 def prompt_to_chat(tokenizer, prompt: str, max_prompt_length: int | None = None) -> tuple[list[dict[str, str]], str, list[int]]:
     messages = [{"role": "user", "content": prompt}]
     prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    prompt_input_ids = tokenizer.encode(prompt_text)
-    if max_prompt_length is not None:
-        prompt_input_ids = prompt_input_ids[-max_prompt_length:]
+    prompt_input_ids = tokenize_prompt(tokenizer, prompt_text, max_prompt_length)
     return messages, prompt_text, prompt_input_ids
 
 
@@ -71,10 +69,8 @@ def generate(
 
     for start in tqdm(range(0, len(prompts), batch_size), desc="Generating"):
         batch_prompts = prompts[start : start + batch_size]
-        tokenizer_kwargs = dict(return_tensors="pt", padding=True, truncation=True)
-        if max_prompt_length is not None:
-            tokenizer_kwargs["max_length"] = max_prompt_length
-        inputs = tokenizer(batch_prompts, **tokenizer_kwargs).to(device)
+        prompt_input_ids = [tokenize_prompt(tokenizer, prompt, max_prompt_length) for prompt in batch_prompts]
+        inputs = tokenizer.pad({"input_ids": prompt_input_ids}, padding=True, return_tensors="pt").to(device)
         input_ids_repeated = [ids for ids in inputs.input_ids for _ in range(n_return)]
 
         generation_kwargs = {
@@ -130,6 +126,7 @@ def save_completions(
     generated_ids: list[list[list[int]]],
     extra_columns: dict[str, Any] | None,
     hours: float,
+    eos_token_id: int | None,
 ) -> None:
     os.makedirs(output_dir, exist_ok=True)
     payload = {
@@ -137,6 +134,10 @@ def save_completions(
         "input_ids": prompt_input_ids,
         "generated_text": generated_text,
         "generated_ids": generated_ids,
+        "end_with_eos": [
+            [bool(ids) and eos_token_id is not None and ids[-1] == eos_token_id for ids in group]
+            for group in generated_ids
+        ],
     }
     if extra_columns:
         payload.update(extra_columns)
@@ -157,6 +158,7 @@ def save_completions(
 def generate_completions(args: argparse.Namespace) -> None:
     set_seed(args.seed)
     start = time.time()
+    args.attn_implementation = resolve_attention_implementation(args.attn_implementation)
     model_name = checkpoint_model_name(args.model_name, args.working_dir, args.checkpoint)
 
     tokenizer = AutoTokenizer.from_pretrained(model_name, padding_side="left")
@@ -210,6 +212,7 @@ def generate_completions(args: argparse.Namespace) -> None:
             train_ids,
             extra_columns=None,
             hours=(time.time() - start) / 3600,
+            eos_token_id=tokenizer.eos_token_id,
         )
 
     if args.eval_size > 0 and not (args.skip_existing and os.path.exists(eval_output_dir)):
@@ -266,6 +269,7 @@ def generate_completions(args: argparse.Namespace) -> None:
             eval_ids,
             extra_columns=extra,
             hours=(time.time() - start) / 3600,
+            eos_token_id=tokenizer.eos_token_id,
         )
 
 
@@ -287,7 +291,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--eval_size", type=int, default=0, help="Number of evaluation prompts to sample.")
     parser.add_argument("--eval_n_shot", type=int, default=1)
     parser.add_argument("--temperature", type=float, default=0.9)
-    parser.add_argument("--eval_temperature", type=float, default=0.0)
+    parser.add_argument("--eval_temperature", type=float, default=0.9)
     parser.add_argument("--top_p", type=float, default=0.9)
     parser.add_argument("--top_k", type=int, default=40)
     parser.add_argument("--skip_existing", type=str_to_bool, nargs="?", const=True, default=True)
