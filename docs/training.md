@@ -6,11 +6,26 @@ below from the repository root; settings describe the supplied task runners.
 ## GPU installation
 
 Use a fresh Linux x86_64 environment. The requirements retain NumPy `1.26.4`
-and pair PyTorch `2.5.1`, torchvision `0.20.1`, and xFormers `0.0.28.post3`
+and PyArrow `19.0.1` from the original data stack, and pair PyTorch `2.5.1`,
+torchvision `0.20.1`, and xFormers `0.0.28.post3`
 with [vLLM 0.7.0's CUDA requirements](https://github.com/vllm-project/vllm/blob/v0.7.0/requirements-cuda.txt).
+vLLM supplies the exact torchvision/xFormers constraints; Transformers supplies
+the Hub, tokenizers, and safetensors constraints. These transitive dependencies
+are recorded by the smoke test rather than duplicated in `requirements.txt`.
 Keep these packages together when changing the environment: vLLM includes
 compiled CUDA extensions. Use conda to create the environment and pip to install
 the packages.
+
+Set `export PYTHONNOUSERSITE=1` before installation or direct Python commands
+to exclude packages from `~/.local`. The SFT, DAR, and smoke runners set it for
+their subprocesses automatically. To persist it in the active conda environment:
+
+```bash
+conda env config vars set PYTHONNOUSERSITE=1
+```
+
+The saved setting takes effect on the next activation; the `export` applies it
+to the current shell immediately.
 
 Optional FlashAttention `2.7.4.post1` must be installed after PyTorch with
 `--no-build-isolation`, as shown in the README. FlashAttention-2 supports Ampere,
@@ -26,12 +41,20 @@ The requirements include `ninja`, `packaging`, `psutil`, `setuptools`, and
 `wheel` for the build. `MAX_JOBS=4` limits build memory use; adjust it for your
 machine. See the [upstream installation guide](https://github.com/Dao-AILab/flash-attention/tree/v2.7.4.post1#installation-and-features).
 
+The install command uses `--no-cache-dir` to avoid a cross-filesystem wheel move
+between temporary build directories and a home-directory pip cache on HPC.
+If that move still fails, install the matching official wheel URL printed in the
+installation log directly with `python -m pip install --no-deps "WHEEL_URL"`.
+
 SFT, generation, and DAR request `flash_attention_2` by default and warn before
 falling back to `sdpa` if the package is absent. `ATTN_IMPLEMENTATION=sdpa` passes
 through both runners to policy and reference models; Python entry points accept
 `--attn_implementation sdpa`. The vLLM reward judge selects its own backend.
 
 ## H100 smoke test
+
+For a clean-install check, follow the README installation steps in a new conda
+environment, disabling user-site packages before installing requirements.
 
 After installing the requirements, run:
 

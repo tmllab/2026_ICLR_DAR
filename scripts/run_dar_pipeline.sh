@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PYTHONNOUSERSITE=1
+
 # Minimal single-node DAR loop. Override values with environment variables:
 #   DATASET_NAME=... MODEL_NAME=... JUDGE_MODEL_NAME=... NUM_EPOCHS=1 bash scripts/run_dar_pipeline.sh
 
@@ -181,7 +183,7 @@ echo "Training for NUM_EPOCHS=$NUM_EPOCHS over $TRAIN_DATASET_SIZE train prompts
 echo "Starting from checkpoint-$START_CHECKPOINT."
 echo "Collecting $ONLINE_BATCH_SIZE responses per online batch; effective batch size $GLOBAL_BATCH_SIZE ($((ONLINE_BATCH_SIZE / GLOBAL_BATCH_SIZE)) optimizer updates per full online batch)."
 
-launch_args=(launch --num_processes "$NUM_GPUS")
+launch_args=(launch --num_processes "$NUM_GPUS" --num_machines 1 --mixed_precision no --dynamo_backend no)
 if ((NUM_GPUS > 1)); then
   launch_args+=(--multi_gpu)
 fi

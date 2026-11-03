@@ -13,12 +13,14 @@ harmlessness, and summarization with LLM-based reward annotation.
 ## Install
 
 Use **Linux x86_64, NVIDIA GPUs, and Python 3.12**. The single
-[requirements.txt](requirements.txt) pins the original DAR stack, including
+[requirements.txt](requirements.txt) pins the core DAR stack, including
 PyTorch `2.5.1`, vLLM `0.7.0`, and Transformers `4.51.3`.
 
 ```bash
 conda create -n dar_clean python=3.12 -y
 conda activate dar_clean
+export PYTHONNOUSERSITE=1
+conda env config vars set PYTHONNOUSERSITE=1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip check
@@ -27,7 +29,7 @@ python -m pip check
 Install optional FlashAttention **after** the requirements:
 
 ```bash
-MAX_JOBS=4 python -m pip install flash-attn==2.7.4.post1 --no-build-isolation
+MAX_JOBS=4 python -m pip install flash-attn==2.7.4.post1 --no-build-isolation --no-cache-dir
 ```
 
 This requires a supported GPU (for example A100/H100), a C++ compiler, and a

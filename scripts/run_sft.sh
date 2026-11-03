@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PYTHONNOUSERSITE=1
+
 # Task-selectable SFT stage used to initialize online DAR.
 #   TASK=helpful bash scripts/run_sft.sh
 
@@ -89,7 +91,7 @@ LOG_PATH="${LOG_PATH:-$OUTPUT_DIR/logs/sft.jsonl}"
 LOGGING_DIR="${LOGGING_DIR:-$OUTPUT_DIR/logs/trainer}"
 DATASET_TRAIN_SPLIT="${DATASET_TRAIN_SPLIT:-train}"
 
-launch_args=(launch --num_processes "$NUM_GPUS" --main_process_port "$MASTER_PORT")
+launch_args=(launch --num_processes "$NUM_GPUS" --num_machines 1 --mixed_precision no --dynamo_backend no --main_process_port "$MASTER_PORT")
 if ((NUM_GPUS > 1)); then
   launch_args+=(--multi_gpu)
 fi

@@ -51,6 +51,7 @@ def events(path, stage):
 
 def preflight(config, work):
     """Run in a child process so CUDA contexts are released before model loading."""
+    import site
     from importlib.metadata import version
 
     import torch
@@ -67,6 +68,17 @@ def preflight(config, work):
         versions[dependency.name] = installed
         require(dependency.specifier.contains(installed),
                 f"{dependency.name} {installed} does not match {dependency.specifier}; install requirements.txt.")
+    # Record important transitive versions without pinning them a second time.
+    for name in ("huggingface-hub", "tokenizers", "safetensors", "torchvision", "xformers"):
+        versions[name] = version(name)
+    # Import the binary data stack before starting GPU training. Package metadata
+    # alone does not detect an Arrow wheel built for a different NumPy ABI.
+    import numpy as np
+    import pyarrow as pa
+    from datasets import Dataset
+
+    sample = Dataset(pa.table({"value": np.array([1, 2], dtype=np.int64)}))
+    require(sample[0]["value"] == 1, "NumPy/PyArrow/datasets interoperability check failed.")
     require(torch.cuda.is_available(), "CUDA is unavailable in this Python environment.")
     require(torch.cuda.device_count() >= config["num_gpus"], "Fewer visible GPUs than --num_gpus.")
     backend = resolve_attention_implementation(config["attn_implementation"])
@@ -96,6 +108,9 @@ def preflight(config, work):
         "devices": devices, "requested_attention": config["attn_implementation"],
         "resolved_attention": backend, "flash_attention_exercised": backend == "flash_attention_2",
         "resume_attention": "sdpa", "vllm": vllm.__version__,
+        "data_stack_verified": True,
+        "user_site_enabled": site.ENABLE_USER_SITE,
+        "python_prefix": sys.prefix,
     })
 
 
@@ -220,6 +235,7 @@ def run(config, work):
     report = {"status": "running", "config": config, "stages": []}
     environment = os.environ.copy()
     environment["PYTHONUNBUFFERED"] = "1"
+    environment["PYTHONNOUSERSITE"] = "1"
     # Respect scheduler GPU assignments, and restrict every subprocess to the same GPUs.
     visible = environment.get("CUDA_VISIBLE_DEVICES")
     environment["CUDA_VISIBLE_DEVICES"] = ",".join(
@@ -250,7 +266,8 @@ def run(config, work):
         worker("prepare")
         accelerator = Path(sysconfig.get_path("scripts")) / "accelerate"
         require(accelerator.is_file(), "The active Python environment has no accelerate executable.")
-        launch = [accelerator, "launch", "--num_processes", str(config["num_gpus"])]
+        launch = [accelerator, "launch", "--num_processes", str(config["num_gpus"]),
+                  "--num_machines", "1", "--mixed_precision", "no", "--dynamo_backend", "no"]
         if config["num_gpus"] > 1:
             launch.append("--multi_gpu")
         attention = config["attn_implementation"]
