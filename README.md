@@ -12,15 +12,12 @@ harmlessness, and summarization with LLM-based reward annotation.
 
 ## Install
 
-Use **Linux x86_64, NVIDIA GPUs, and Python 3.12**. The single
-[requirements.txt](requirements.txt) pins the core DAR stack, including
-PyTorch `2.5.1`, vLLM `0.7.0`, and Transformers `4.51.3`.
+The [requirements.txt](requirements.txt) pins the core DAR stack.
+To install:
 
 ```bash
-conda create -n dar_clean python=3.12 -y
-conda activate dar_clean
-export PYTHONNOUSERSITE=1
-conda env config vars set PYTHONNOUSERSITE=1
+conda create -n dar python=3.12 -y
+conda activate dar
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip check
@@ -32,8 +29,6 @@ Install optional FlashAttention **after** the requirements:
 MAX_JOBS=4 python -m pip install flash-attn==2.7.4.post1 --no-build-isolation --no-cache-dir
 ```
 
-This requires a supported GPU (for example A100/H100), a C++ compiler, and a
-CUDA toolkit matching PyTorch. See [GPU installation details](docs/training.md#gpu-installation).
 SFT, policy generation, and DAR fall back to PyTorch SDPA when FlashAttention is
 absent. Select SDPA explicitly with `ATTN_IMPLEMENTATION=sdpa` for runners or
 `--attn_implementation sdpa` for Python entry points. The vLLM judge manages its
@@ -53,7 +48,7 @@ bash scripts/run_dar_helpful.sh
 ```
 
 Helpfulness uses the public [HH-RLHF helpful-base dataset](https://huggingface.co/datasets/heli-stand/hh-rlhf-helpful-base-trl-style).
-See the [training guide](docs/training.md#helpfulness-dataset) to rebuild it locally.
+The runners load the referenced datasets directly from Hugging Face.
 
 Other task runners:
 
@@ -89,30 +84,21 @@ ATTN_IMPLEMENTATION=sdpa RESUME=true bash scripts/run_dar_helpful.sh
 | Updates per full online batch | 4 |
 | Responses per prompt | 4 |
 | Per-GPU training batch | 4 |
-| Reference / sampling regularization | `BETA_REF=0.005` / `BETA_MU=0.045` |
+| Dual regularization | `BETA_REF=0.005` / `BETA_MU=0.045` |
 | Advantage normalization / weight clip | Enabled / `20` |
 | Generation temperature | `0.9` |
 | Judge output limit / temperature | 256 tokens / `0.0` |
 
+The final incomplete online collection batch is dropped.
+
 For task datasets, sequence limits, batching, individual stage commands,
 resuming, and logging, see the [training guide](docs/training.md).
-
-## H100 smoke test
-
-After installation, run `python scripts/smoke_h100.py`. It checks one H100 with
-small models, a 512-response DAR batch, and checkpoint resume. Logs and a JSON
-report are saved under `runs/smoke/`. See [options and expected results](docs/training.md#h100-smoke-test).
 
 ## Reward annotation
 
 [reward_judge.py](reward_judge.py) preserves the original judge templates.
 Rewards are on a 1–10 scale, with larger values better: helpfulness and TLDR
 use the raw score; harmlessness uses `11 - raw_score`.
-
-Ambiguous or invalid scores stop labeling by default. Each run saves the exact
-prompts, judge outputs, parsed scores, reward conversions, and settings for
-inspection. See [judge prompts and audit files](docs/training.md#judge-prompts-and-audit-files)
-for fallback options and the reward dataset schema.
 
 ## Code
 

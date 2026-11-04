@@ -3,96 +3,6 @@
 Start with the [installation and quick start](../README.md). Run all commands
 below from the repository root; settings describe the supplied task runners.
 
-## GPU installation
-
-Use a fresh Linux x86_64 environment. The requirements retain NumPy `1.26.4`
-and PyArrow `19.0.1` from the original data stack, and pair PyTorch `2.5.1`,
-torchvision `0.20.1`, and xFormers `0.0.28.post3`
-with [vLLM 0.7.0's CUDA requirements](https://github.com/vllm-project/vllm/blob/v0.7.0/requirements-cuda.txt).
-vLLM supplies the exact torchvision/xFormers constraints; Transformers supplies
-the Hub, tokenizers, and safetensors constraints. These transitive dependencies
-are recorded by the smoke test rather than duplicated in `requirements.txt`.
-Keep these packages together when changing the environment: vLLM includes
-compiled CUDA extensions. Use conda to create the environment and pip to install
-the packages.
-
-Set `export PYTHONNOUSERSITE=1` before installation or direct Python commands
-to exclude packages from `~/.local`. The SFT, DAR, and smoke runners set it for
-their subprocesses automatically. To persist it in the active conda environment:
-
-```bash
-conda env config vars set PYTHONNOUSERSITE=1
-```
-
-The saved setting takes effect on the next activation; the `export` applies it
-to the current shell immediately.
-
-Optional FlashAttention `2.7.4.post1` must be installed after PyTorch with
-`--no-build-isolation`, as shown in the README. FlashAttention-2 supports Ampere,
-Ada, and Hopper GPUs and needs a C++ compiler and a CUDA toolkit with `nvcc`.
-Match that toolkit to the installed PyTorch build:
-
-```bash
-python -c "import torch; print(torch.__version__, torch.version.cuda)"
-nvcc --version
-```
-
-The requirements include `ninja`, `packaging`, `psutil`, `setuptools`, and
-`wheel` for the build. `MAX_JOBS=4` limits build memory use; adjust it for your
-machine. See the [upstream installation guide](https://github.com/Dao-AILab/flash-attention/tree/v2.7.4.post1#installation-and-features).
-
-The install command uses `--no-cache-dir` to avoid a cross-filesystem wheel move
-between temporary build directories and a home-directory pip cache on HPC.
-If that move still fails, install the matching official wheel URL printed in the
-installation log directly with `python -m pip install --no-deps "WHEEL_URL"`.
-
-SFT, generation, and DAR request `flash_attention_2` by default and warn before
-falling back to `sdpa` if the package is absent. `ATTN_IMPLEMENTATION=sdpa` passes
-through both runners to policy and reference models; Python entry points accept
-`--attn_implementation sdpa`. The vLLM reward judge selects its own backend.
-
-## H100 smoke test
-
-For a clean-install check, follow the README installation steps in a new conda
-environment, disabling user-site packages before installing requirements.
-
-After installing the requirements, run:
-
-```bash
-python scripts/smoke_h100.py --work_dir runs/smoke/h100-default
-```
-
-Defaults are one H100, `Qwen/Qwen2-0.5B` for the policy, and
-`Qwen/Qwen2-7B-Instruct` for the real vLLM judge. The script creates short
-synthetic helpfulness examples, runs one SFT update over 128 examples, generates
-512 responses, labels them with the original helpfulness rubric, and checks four
-DAR updates. It then uses the pipeline runner's resume mode to collect another
-128 responses and verifies optimizer/scheduler state advances from 4 to 5.
-A second resume must perform no additional training.
-
-The first batch requests FlashAttention-2; the resumed batch uses SDPA.
-If FlashAttention is absent, the first batch uses the normal SDPA fallback and
-the report records `flash_attention_exercised=false`. Add
-`--require_flash_attention` to require its CUDA kernel, or
-`--attn_implementation sdpa` to select SDPA explicitly throughout.
-
-The default prompt/response limits are 64/32 tokens. For the larger model and
-sequence settings, with two H100s, use a separate output directory:
-
-```bash
-python scripts/smoke_h100.py --num_gpus 2 \
-  --model_name Qwen/Qwen2-7B --judge_model_name Qwen/Qwen2-72B-Instruct \
-  --max_prompt_length 256 --max_response_length 256 \
-  --require_flash_attention --work_dir runs/smoke/h100-large
-```
-
-Each stage has its own log; `report.json` records pass/fail, commands, package
-versions, GPU details, attention coverage, update counts, and weight hashes.
-Checks also cover finite losses/weights, prompt encoding, EOS flags, judge
-templates, and score conversion. Invalid judge scores stop the run and preserve
-the labeling audit. Existing output directories are refused. Use `--help` for
-options; the script checks the installed environment and does not install packages.
-
 ## Tasks and supervised initialization
 
 SFT starts from the **base** `Qwen/Qwen2-7B` checkpoint. Helpful and harmless
@@ -127,32 +37,24 @@ accumulation. The SFT default is **3 epochs**; the online DAR default is **1**.
 An existing SFT checkpoint can be used directly by setting DAR's `MODEL_NAME`
 and, if different, `REF_MODEL_NAME`.
 
-## Helpfulness dataset
-
-The public [helpfulness dataset](https://huggingface.co/datasets/heli-stand/hh-rlhf-helpful-base-trl-style)
-contains 43,835 training and 2,354 test pairs from Anthropic's `helpful-base` subset.
-To rebuild the published copy locally:
-
-```bash
-python scripts/prepare_helpful_dataset.py \
-  --source_revision 09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa
-```
-
-The output is `cache/hh-rlhf-helpful-base-trl-style`; set `DATASET_NAME` to that
-directory for either the SFT or DAR runner. Conversion preserves every row,
-split, and complete chosen/rejected conversation. The `prompt` field is the
-first user message, matching the original converter.
+The runners load the referenced datasets directly from Hugging Face. Set
+`DATASET_NAME` to use a different dataset with the same schema.
 
 ## Online batches and configuration
 
 Each iteration generates responses, labels them, and trains for one pass over
 that response batch. `NUM_EPOCHS=1` makes one sequential pass over the training
-prompts. The final collection batch can be smaller to visit every prompt once.
+prompts, dropping the final incomplete online collection batch before generation
+and reward labeling. Only complete `ONLINE_BATCH_SIZE` response batches are
+trained. The runner reports the number of dropped prompts and responses; the
+scheduler budget includes only retained responses. With the default helpfulness
+dataset, this retains 43,776 prompts and drops the final 59 prompts (236 responses).
+If there are too few prompts for one complete batch, no training stages run.
 
 `ONLINE_BATCH_SIZE=512` counts collected **responses**, while
 `GLOBAL_BATCH_SIZE=128` counts responses per optimizer update. With `N_SHOT=4`,
 a full iteration collects 128 prompts and produces four optimizer updates.
-Each iteration collects up to `ONLINE_BATCH_SIZE / N_SHOT` prompts.
+Each iteration collects exactly `ONLINE_BATCH_SIZE / N_SHOT` prompts.
 The per-GPU microbatch is `DAR_BATCH_SIZE=4`. Accumulation is
 `GLOBAL_BATCH_SIZE / (NUM_GPUS * DAR_BATCH_SIZE)`, or 16 with two GPUs.
 
@@ -162,6 +64,7 @@ For direct Python calls, both trainers derive accumulation from
 `--global_batch_size` and the actual process count;
 `--gradient_accumulation_steps` overrides it. Scheduler planning uses the
 resulting effective batch size.
+Direct DAR calls require a reward dataset divisible by that effective batch size.
 
 The DAR task wrappers explicitly select `TASK=helpful`, `harmless`, or `tldr`.
 For `run_dar_pipeline.sh`, set `TASK` to select the judge rubric independently
@@ -186,6 +89,12 @@ Other overrides include `LR`, `BETA_REF`, `BETA_MU`, `WEIGHT_CLIP`,
 Set `JUDGE_MAX_MODEL_LEN=0` to use the model's context limit. The generation
 script's optional `--eval_temperature` also defaults to `0.9`; use `0` for
 greedy decoding.
+
+DAR combines the advantage and regularization terms in log space, clips the
+combined log weight, then exponentiates once. `WEIGHT_CLIP=20` bounds weights
+without overflowing intermediate probability ratios. Component diagnostics use
+`adv_log_weights/mean` and `reg_log_weights/mean`; non-finite final weights stop
+training before an optimizer update.
 
 For example, the generic pipeline can reproduce the TLDR wrapper:
 
@@ -234,7 +143,9 @@ START_CHECKPOINT=512 bash scripts/run_dar_helpful.sh
 
 `RESUME=true` finds the highest checkpoint containing model weights,
 `optimizer.pt`, and `scheduler.pt`. Checkpoint numbers count responses; the next
-iteration resumes generation at the corresponding prompt offset.
+iteration resumes generation at the corresponding prompt offset. Resume requires
+a checkpoint divisible by the configured `ONLINE_BATCH_SIZE`; checkpoints from
+an earlier incomplete collection batch must use a compatible batch size.
 
 SFT appends logs to `OUTPUT_DIR/logs/sft.jsonl`; DAR appends stage events and
 Trainer metrics to `WORKING_DIR/logs/pipeline.jsonl`. Set `LOG_PATH` to override

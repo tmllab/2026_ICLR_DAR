@@ -16,12 +16,12 @@ be contiguous so the per-prompt baseline can be estimated with ``--n_shot``.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import time
 from dataclasses import dataclass
 from typing import Any
 
-import numpy as np
 import torch
 from datasets import Dataset, load_from_disk
 from torch.utils.data import DataLoader
@@ -302,17 +302,20 @@ class DARTrainer(Trainer):
         length_gen = batch["length_gen"].clamp_min(1)
 
         denom = self.beta_mu + self.beta_ref
-        adv_weights = torch.exp(adv_norm / denom)
-        adv_weights = torch.clamp(adv_weights, max=1e30)
-
-        reg_weights = torch.exp(reference_logps - mu_logps)
-        reg_weights = reg_weights ** (self.beta_ref / denom)
-
-        weights = adv_weights * reg_weights
+        # Combine the exponents before exponentiating: either factor can overflow
+        # or underflow even when their product is within the clipping range.
+        adv_log_weights = adv_norm.float() / denom
+        reg_log_weights = (reference_logps.float() - mu_logps.float()) * (self.beta_ref / denom)
+        log_weights = adv_log_weights + reg_log_weights
         if self.weight_clip > 0:
-            weights = torch.clamp(weights, max=self.weight_clip)
+            log_weights = torch.clamp(log_weights, max=math.log(self.weight_clip))
         if self.weight_norm:
-            weights = weights / np.exp(self.adv_clip / denom)
+            log_weights = log_weights - self.adv_clip / denom
+        weights = torch.exp(log_weights)
+        if not torch.isfinite(weights).all():
+            raise FloatingPointError(
+                "DAR weights are non-finite; check rewards/log probabilities and use a positive --weight_clip."
+            )
 
         losses = -weights * policy_logps
         if self.len_norm:
@@ -326,8 +329,8 @@ class DARTrainer(Trainer):
             "adv_norm/mean": adv_norm.mean().detach().float().item(),
             "mu_logps/mean": mu_logps.mean().detach().float().item(),
             "ref_logps/mean": reference_logps.mean().detach().float().item(),
-            "reg_weights/mean": reg_weights.mean().detach().float().item(),
-            "adv_weights/mean": adv_weights.mean().detach().float().item(),
+            "reg_log_weights/mean": reg_log_weights.mean().detach().float().item(),
+            "adv_log_weights/mean": adv_log_weights.mean().detach().float().item(),
             "length_gen/mean": length_gen.mean().detach().float().item(),
             "weights/mean": weights.mean().detach().float().item(),
             "weights/max": weights.max().detach().float().item(),
@@ -486,6 +489,11 @@ def train_dar(args: argparse.Namespace) -> None:
         args.global_batch_size, args.pdtbs, training_args.world_size, args.gradient_accumulation_steps
     )
     args.global_batch_size = args.pdtbs * training_args.world_size * training_args.gradient_accumulation_steps
+    if len(ds) % args.global_batch_size:
+        raise ValueError(
+            f"Reward dataset has {len(ds)} responses; expected a multiple of the effective batch size "
+            f"({args.global_batch_size}). Drop the incomplete online batch or use a compatible --global_batch_size."
+        )
 
     model_name = checkpoint_dir if args.checkpoint != 0 else args.model_name
     model_kwargs = dict(attn_implementation=args.attn_implementation, torch_dtype=torch.bfloat16, use_cache=False)
@@ -572,6 +580,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--logging_dir", type=str, default="", help="Shared Trainer logging directory when report_to is enabled.")
     parser.add_argument("--attn_implementation", type=str, default="flash_attention_2")
     args = parser.parse_args()
+    regularization_sum = args.beta_ref + args.beta_mu
+    if (
+        any(not math.isfinite(value) or value < 0 for value in (args.beta_ref, args.beta_mu))
+        or not math.isfinite(regularization_sum)
+        or regularization_sum <= 0
+    ):
+        parser.error("--beta_ref and --beta_mu must be finite and nonnegative, with a finite positive sum.")
+    if not math.isfinite(args.weight_clip):
+        parser.error("--weight_clip must be finite; use a positive value to bound DAR weights.")
     if args.max_length <= 0:
         raise ValueError("--max_length must be positive.")
     if args.max_prompt_length <= 0:

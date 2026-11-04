@@ -116,7 +116,7 @@ def preflight(config, work):
 
 def prepare_data(work):
     """Use small synthetic helpfulness fixtures; no research dataset is altered."""
-    for name, size in [("sft-data", 128), ("prompt-data", 160)]:
+    for name, size in [("sft-data", 128), ("prompt-data", 161)]:
         directory = work / name
         directory.mkdir()
         with (directory / "train.jsonl").open("w") as handle:
@@ -226,6 +226,8 @@ def verify(config, work, final):
     else:
         result = verify_checkpoint(work, 640, 5)
         result["batch"] = verify_batch(config, work, 512, 128, 128)
+        require(not (work / "dar/checkpoint-640/completions").exists(),
+                "The incomplete final online batch should be dropped before generation.")
         require(result["weights_sha256"] != read_json(work / "first-check.json")["weights_sha256"],
                 "Resumed DAR did not change policy weights.")
         write_json(work / "resume-check.json", result)
@@ -308,7 +310,7 @@ def run(config, work):
                   "DATASET_NAME": str(work / "prompt-data"), "WORKING_DIR": str(work / "dar"),
                   "LOG_PATH": str(work / "dar/pipeline.jsonl"), "NUM_GPUS": str(config["num_gpus"]),
                   "NUM_EPOCHS": "1", "RESUME": "true", "START_CHECKPOINT": "0", "N_SHOT": "4",
-                  "ONLINE_BATCH_SIZE": "512", "GLOBAL_BATCH_SIZE": "128", "DAR_BATCH_SIZE": "4",
+                  "ONLINE_BATCH_SIZE": "128", "GLOBAL_BATCH_SIZE": "128", "DAR_BATCH_SIZE": "4",
                   "LR": "1e-6", "BETA_REF": "0.005", "BETA_MU": "0.045", "WEIGHT_CLIP": "20",
                   "ADV_NORM": "true", "TEMPERATURE": "0.9", "REPORT_TO": "none",
                   "JUDGE_MODEL_NAME": config["judge_model_name"], "JUDGE_MODEL_REVISION": "",
@@ -331,7 +333,7 @@ def run(config, work):
         raise
     finally:
         write_json(work / "report.json", report)
-    print(f"PASS: 512 responses → 4 updates; resume adds 128 responses → 1 update.\nReport: {work / 'report.json'}")
+    print(f"PASS: 512 responses → 4 updates; resume adds 128 responses → 1 update; final incomplete batch dropped.\nReport: {work / 'report.json'}")
 
 
 def main():

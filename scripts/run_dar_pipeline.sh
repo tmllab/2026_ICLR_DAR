@@ -110,8 +110,17 @@ if ((TRAIN_DATASET_SIZE <= 0)); then
   echo "Train split is empty for DATASET_NAME=$DATASET_NAME." >&2
   exit 1
 fi
-TOTAL_PROMPTS=$((TRAIN_DATASET_SIZE * NUM_EPOCHS))
+REQUESTED_PROMPTS=$((TRAIN_DATASET_SIZE * NUM_EPOCHS))
+TOTAL_PROMPTS=$((REQUESTED_PROMPTS / PROMPTS_PER_STEP * PROMPTS_PER_STEP))
+DROPPED_PROMPTS=$((REQUESTED_PROMPTS - TOTAL_PROMPTS))
 TOTAL_ONLINE_STEPS=$((TOTAL_PROMPTS * N_SHOT))
+if ((DROPPED_PROMPTS > 0)); then
+  echo "Dropping the final $DROPPED_PROMPTS prompts ($((DROPPED_PROMPTS * N_SHOT)) responses): fewer than ONLINE_BATCH_SIZE=$ONLINE_BATCH_SIZE."
+fi
+if ((TOTAL_PROMPTS == 0)); then
+  echo "No complete online batch available; no training stages will run."
+  exit 0
+fi
 
 is_true() {
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
@@ -172,14 +181,19 @@ if ((START_CHECKPOINT % N_SHOT != 0)); then
   echo "checkpoint-$START_CHECKPOINT is not divisible by N_SHOT=$N_SHOT; cannot infer the prompt offset." >&2
   exit 1
 fi
+if ((START_CHECKPOINT % ONLINE_BATCH_SIZE != 0)); then
+  echo "checkpoint-$START_CHECKPOINT is not divisible by ONLINE_BATCH_SIZE=$ONLINE_BATCH_SIZE; resume requires a complete online batch boundary." >&2
+  exit 1
+fi
 
 START_PROMPT_OFFSET=$((START_CHECKPOINT / N_SHOT))
 if ((START_PROMPT_OFFSET >= TOTAL_PROMPTS)); then
-  echo "checkpoint-$START_CHECKPOINT already reaches NUM_EPOCHS=$NUM_EPOCHS over $TRAIN_DATASET_SIZE train prompts."
+  echo "checkpoint-$START_CHECKPOINT already reaches all complete online batches for NUM_EPOCHS=$NUM_EPOCHS over $TRAIN_DATASET_SIZE train prompts."
   exit 0
 fi
 
 echo "Training for NUM_EPOCHS=$NUM_EPOCHS over $TRAIN_DATASET_SIZE train prompts."
+echo "Using $TOTAL_PROMPTS prompts ($TOTAL_ONLINE_STEPS responses) in complete online batches."
 echo "Starting from checkpoint-$START_CHECKPOINT."
 echo "Collecting $ONLINE_BATCH_SIZE responses per online batch; effective batch size $GLOBAL_BATCH_SIZE ($((ONLINE_BATCH_SIZE / GLOBAL_BATCH_SIZE)) optimizer updates per full online batch)."
 
@@ -195,10 +209,6 @@ fi
 for ((prompt_offset = START_PROMPT_OFFSET; prompt_offset < TOTAL_PROMPTS; prompt_offset += PROMPTS_PER_STEP)); do
   checkpoint=$((prompt_offset * N_SHOT))
   train_size="$PROMPTS_PER_STEP"
-  remaining_prompts=$((TOTAL_PROMPTS - prompt_offset))
-  if ((train_size > remaining_prompts)); then
-    train_size="$remaining_prompts"
-  fi
 
   "$PYTHON" generate_completions.py \
     --dataset_name "$DATASET_NAME" \
