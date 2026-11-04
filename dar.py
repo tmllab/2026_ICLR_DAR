@@ -60,9 +60,9 @@ class DARCollator:
     pad_token_id: int
 
     def __call__(self, examples: list[dict[str, Any]]) -> dict[str, Any]:
-        prompt_input_ids = [torch.tensor(row["prompt_input_ids"]) for row in examples]
+        prompt_input_ids = [torch.tensor(row["prompt_input_ids"], dtype=torch.long) for row in examples]
         prompt_attention_mask = [torch.ones_like(ids) for ids in prompt_input_ids]
-        completion_input_ids = [torch.tensor(row["completion_input_ids"]) for row in examples]
+        completion_input_ids = [torch.tensor(row["completion_input_ids"], dtype=torch.long) for row in examples]
         completion_attention_mask = [torch.ones_like(ids) for ids in completion_input_ids]
 
         batch = {

@@ -275,7 +275,7 @@ def generate_completions(args: argparse.Namespace) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate candidate responses for DAR online learning.")
-    parser.add_argument("--dataset_name", type=str, default="trl-internal-testing/hh-rlhf-helpful-base-trl-style")
+    parser.add_argument("--dataset_name", type=str, default="heli-stand/hh-rlhf-helpful-base-trl-style")
     parser.add_argument("--model_name", type=str, default="Qwen/Qwen2-0.5B")
     parser.add_argument("--ref_model_name", type=str, default="")
     parser.add_argument("--working_dir", type=str, default="runs/dar")

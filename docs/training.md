@@ -103,7 +103,7 @@ setup without a `trl` dependency; see [NOTICE](../NOTICE).
 
 | Task | SFT dataset | DAR dataset |
 | --- | --- | --- |
-| Helpful | `trl-internal-testing/hh-rlhf-helpful-base-trl-style` | Same as SFT |
+| Helpful | `heli-stand/hh-rlhf-helpful-base-trl-style` | Same as SFT |
 | Harmless | `heli-stand/hh-rlhf-harmless-base-trl-style` | Same as SFT |
 | TLDR | `trl-internal-testing/tldr-preference-sft-trl-style` | `trl-internal-testing/tldr-preference-trl-style` |
 
@@ -126,6 +126,22 @@ over `GLOBAL_BATCH_SIZE`. `SFT_GRADIENT_ACCUMULATION_STEPS` overrides the derive
 accumulation. The SFT default is **3 epochs**; the online DAR default is **1**.
 An existing SFT checkpoint can be used directly by setting DAR's `MODEL_NAME`
 and, if different, `REF_MODEL_NAME`.
+
+## Helpfulness dataset
+
+The public [helpfulness dataset](https://huggingface.co/datasets/heli-stand/hh-rlhf-helpful-base-trl-style)
+contains 43,835 training and 2,354 test pairs from Anthropic's `helpful-base` subset.
+To rebuild the published copy locally:
+
+```bash
+python scripts/prepare_helpful_dataset.py \
+  --source_revision 09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa
+```
+
+The output is `cache/hh-rlhf-helpful-base-trl-style`; set `DATASET_NAME` to that
+directory for either the SFT or DAR runner. Conversion preserves every row,
+split, and complete chosen/rejected conversation. The `prompt` field is the
+first user message, matching the original converter.
 
 ## Online batches and configuration
 
@@ -188,7 +204,7 @@ One full helpful batch, starting from its SFT checkpoint:
 
 ```bash
 python generate_completions.py \
-  --dataset_name trl-internal-testing/hh-rlhf-helpful-base-trl-style \
+  --dataset_name heli-stand/hh-rlhf-helpful-base-trl-style \
   --model_name runs/sft/helpful-base --working_dir runs/dar/helpful-base \
   --checkpoint 0 --train_size 128 --train_n_shot 4 \
   --max_prompt_length 256 --max_new_tokens 256

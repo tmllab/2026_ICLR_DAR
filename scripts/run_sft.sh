@@ -64,7 +64,7 @@ fi
 
 case "$(printf '%s' "$TASK" | tr '[:upper:]' '[:lower:]')" in
   helpful)
-    DATASET_NAME="${DATASET_NAME:-trl-internal-testing/hh-rlhf-helpful-base-trl-style}"
+    DATASET_NAME="${DATASET_NAME:-heli-stand/hh-rlhf-helpful-base-trl-style}"
     DATASET_EVAL_SPLIT="${DATASET_EVAL_SPLIT:-test}"
     OUTPUT_DIR="${OUTPUT_DIR:-$OUTPUT_ROOT/helpful-base}"
     SFT_MAX_PROMPT_LENGTH="${SFT_MAX_PROMPT_LENGTH:-0}"

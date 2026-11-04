@@ -6,7 +6,7 @@ export PYTHONNOUSERSITE=1
 # Minimal single-node DAR loop. Override values with environment variables:
 #   DATASET_NAME=... MODEL_NAME=... JUDGE_MODEL_NAME=... NUM_EPOCHS=1 bash scripts/run_dar_pipeline.sh
 
-DATASET_NAME="${DATASET_NAME:-trl-internal-testing/hh-rlhf-helpful-base-trl-style}"
+DATASET_NAME="${DATASET_NAME:-heli-stand/hh-rlhf-helpful-base-trl-style}"
 TASK="${TASK:-helpful}"
 MODEL_NAME="${MODEL_NAME:-runs/sft/helpful-base}"
 REF_MODEL_NAME="${REF_MODEL_NAME:-$MODEL_NAME}"

@@ -52,6 +52,9 @@ bash scripts/run_sft_helpful.sh
 bash scripts/run_dar_helpful.sh
 ```
 
+Helpfulness uses the public [HH-RLHF helpful-base dataset](https://huggingface.co/datasets/heli-stand/hh-rlhf-helpful-base-trl-style).
+See the [training guide](docs/training.md#helpfulness-dataset) to rebuild it locally.
+
 Other task runners:
 
 | Task | SFT | DAR |

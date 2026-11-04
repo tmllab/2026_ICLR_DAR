@@ -339,7 +339,7 @@ def train_sft(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Supervised fine-tune a base model before online DAR.")
     parser.add_argument("--model_name", type=str, default="Qwen/Qwen2-7B")
-    parser.add_argument("--dataset_name", type=str, default="trl-internal-testing/hh-rlhf-helpful-base-trl-style")
+    parser.add_argument("--dataset_name", type=str, default="heli-stand/hh-rlhf-helpful-base-trl-style")
     parser.add_argument("--dataset_train_split", type=str, default="train")
     parser.add_argument("--dataset_eval_split", type=str, default="test")
     parser.add_argument("--output_dir", type=str, required=True)
