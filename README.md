@@ -111,7 +111,7 @@ use the raw score; harmlessness uses `11 - raw_score`.
 
 ```bibtex
 @inproceedings{he2026unifying,
-  title     = {Unifying Stable Optimization and Reference Regularization in {RLHF}},
+  title     = {Unifying Stable Optimization and Reference Regularization in RLHF},
   author    = {Li He and Qiang Qu and He Zhao and Stephen Wan and Dadong Wang and Lina Yao and Tongliang Liu},
   booktitle = {International Conference on Learning Representations (ICLR)},
   year      = {2026},
